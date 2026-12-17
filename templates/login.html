@@ -2,9 +2,11 @@
 {% block title %}Admin Login | Exam Hall Seat Finder{% endblock %}
 
 {% block content %}
+{% import "_macros.html" as ui %}
 <section class="auth-wrapper">
   <div class="card auth-card">
-    <h1>Admin Sign In</h1>
+    <span class="auth-icon">{{ ui.icon('lock') }}</span>
+    <h1>Admin sign in</h1>
     <p class="muted">Manage exam halls, student registrations, CSV imports, and seat allocations.</p>
 
     <form method="post" class="stack-form">
@@ -16,11 +18,11 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" required autocomplete="current-password">
       </div>
-      <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+      <button type="submit" class="btn btn-dark btn-full">{{ ui.icon('log-in') }} Sign in</button>
     </form>
 
     <p class="helper-note muted">Default local credentials: <code>admin</code> / <code>admin123</code> (override with
       <code>ADMIN_USERNAME</code> and <code>ADMIN_PASSWORD</code>).</p>
   </div>
 </section>
-{% endblock %}
+{% endblock %}

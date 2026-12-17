@@ -1,12 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 
+{% import "_macros.html" as ui %}
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description"
     content="UBDTCE Exam Hall Seat Finder — Look up your exam hall, bench seat, 2D classroom layout, and shortest walking route from the Main Entrance.">
   <title>{% block title %}Exam Hall Seat Finder{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
@@ -14,24 +18,25 @@
   <header class="topbar no-print">
     <div class="container topbar-inner">
       <a href="{{ url_for('index') }}" class="brand">
-        <span class="brand-badge">EH</span>
+        <span class="brand-badge">{{ ui.icon('school') }}</span>
         <span>Exam Hall Seat Finder</span>
       </a>
       <nav class="nav-links">
-        <a href="{{ url_for('index') }}" class="nav-link">Student Lookup</a>
+        <a href="{{ url_for('index') }}" class="nav-link {% if request.endpoint == 'index' %}active{% endif %}">{{ ui.icon('search') }} Student Lookup</a>
+        <a href="{{ url_for('admin_dashboard') }}" class="nav-link {% if request.endpoint in ('admin_dashboard', 'room_sheet') %}active{% endif %}">{{ ui.icon('layout-dashboard') }} Admin Dashboard</a>
         {% if session.get('is_admin') %}
-        <a href="{{ url_for('admin_dashboard') }}" class="nav-link">Admin Dashboard</a>
+        <span class="nav-user"><span class="nav-avatar">A</span> admin</span>
         <form action="{{ url_for('admin_logout') }}" method="post" class="inline-form">
-          <button type="submit" class="btn btn-ghost btn-sm">Sign Out</button>
+          <button type="submit" class="btn btn-nav btn-sm">{{ ui.icon('log-out') }} Sign out</button>
         </form>
         {% else %}
-        <a href="{{ url_for('admin_login') }}" class="btn btn-outline btn-sm">Admin Login</a>
+        <a href="{{ url_for('admin_login') }}" class="btn btn-nav btn-sm">{{ ui.icon('log-in') }} Admin sign in</a>
         {% endif %}
       </nav>
     </div>
   </header>
 
-  <main class="container page-content">
+  <main class="container page-content {% block main_class %}{% endblock %}">
     {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
     <div class="flash-stack no-print">
@@ -48,4 +53,4 @@
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 
-</html>
+</html>

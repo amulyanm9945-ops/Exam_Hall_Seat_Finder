@@ -2,23 +2,35 @@
 {% block title %}Find Your Exam Seat | UBDTCE Exam Hall Seat Finder{% endblock %}
 
 {% block content %}
-<section class="hero-card">
-  <div class="hero-header">
-    <h1>Find Your Exam Hall, Seat &amp; Shortest Route</h1>
-    <p class="muted">Enter your USN to view your assigned hall, bench seat, 2D room grid, and Dijkstra walking
-      directions from the Main Entrance.</p>
+{% import "_macros.html" as ui %}
+<section class="hero">
+  <div class="hero-copy">
+    <span class="eyebrow">{{ ui.icon('school') }} UBDTCE examination section</span>
+    <h1>Find Your Exam Hall.<br>Know Your Seat. Navigate Smarter.</h1>
+    <p class="muted">Instantly locate your examination hall, assigned bench, and shortest walking route with intelligent
+      campus navigation.</p>
   </div>
+  <ol class="hero-steps">
+    <li><span class="step-icon">{{ ui.icon('hash') }}</span><span><strong>Enter your USN</strong> and pick an exam, or see all of them.</span></li>
+    <li><span class="step-icon">{{ ui.icon('armchair') }}</span><span><strong>See your hall and bench</strong> on the classroom layout.</span></li>
+    <li><span class="step-icon">{{ ui.icon('route') }}</span><span><strong>Follow the route</strong> from the entrance to your seat.</span></li>
+  </ol>
+</section>
 
-  <form id="lookup-form" class="lookup-form lookup-form-extended">
+<section class="panel lookup-card">
+  <form id="lookup-form" class="lookup-form">
     <div class="field-group">
-      <label for="roll-input">USN / Roll Number</label>
-      <input id="roll-input" name="roll_number" type="text" placeholder="e.g. 4UB24CS065" autocomplete="off" required>
+      <label for="roll-input">USN / Roll number</label>
+      <div class="input-icon">
+        {{ ui.icon('search') }}
+        <input id="roll-input" name="roll_number" type="text" placeholder="e.g. 4UB24CS065" autocomplete="off" required>
+      </div>
     </div>
 
     <div class="field-group">
-      <label for="exam-filter">Exam Session (Optional)</label>
+      <label for="exam-filter">Exam session</label>
       <select id="exam-filter" name="exam_id">
-        <option value="">All Upcoming Exams</option>
+        <option value="">All my exams</option>
         {% for exam in exams %}
         <option value="{{ exam.id }}">
           {{ exam.subject_code }} — {{ exam.subject_name }} ({{ exam.exam_date }})
@@ -28,7 +40,7 @@
     </div>
 
     <div class="field-group">
-      <label for="start-node">Start Point</label>
+      <label for="start-node">Start point</label>
       <select id="start-node" name="start_node">
         {% for key, label in start_points.items() %}
         <option value="{{ key }}">{{ label }}</option>
@@ -36,8 +48,8 @@
       </select>
     </div>
 
-    <div class="field-group">
-      <label for="closure-select">Corridor Closure (Re-routing)</label>
+    <div class="field-group field-wide">
+      <label for="closure-select">Corridor closure</label>
       <select id="closure-select" name="closure">
         {% for key, label in closure_options.items() %}
         <option value="{{ key }}">{{ label }}</option>
@@ -46,26 +58,27 @@
     </div>
 
     <div class="field-actions">
-      <button type="submit" class="btn btn-primary">Find Seat &amp; Route</button>
+      <button type="submit" class="btn btn-dark btn-full">{{ ui.icon('route') }} Find seat &amp; route</button>
     </div>
   </form>
 
   <div class="lookup-options-row">
-    <label class="checkbox-inline">
-      <input type="checkbox" id="show-graph-toggle">
-      <span>Show Dijkstra graph (nodes &amp; edges)</span>
-    </label>
     {% if sample_rolls %}
     <div class="sample-pills">
-      <span class="muted">Try sample USNs:</span>
+      <span class="muted">Try a sample USN</span>
       {% for roll in sample_rolls %}
       <button type="button" class="pill-btn" data-roll="{{ roll }}">{{ roll }}</button>
       {% endfor %}
     </div>
     {% endif %}
+    <label class="switch">
+      <input type="checkbox" id="show-graph-toggle">
+      <span class="switch-track"></span>
+      <span>Show Dijkstra graph (nodes &amp; edges)</span>
+    </label>
   </div>
 </section>
 
 <div id="lookup-status" class="lookup-status hidden"></div>
 <section id="lookup-results" class="results-stack"></section>
-{% endblock %}
+{% endblock %}

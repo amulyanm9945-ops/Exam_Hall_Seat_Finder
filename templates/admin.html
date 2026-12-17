@@ -1,330 +1,457 @@
 {% extends "base.html" %}
+{% import "_macros.html" as ui %}
 {% block title %}Admin Dashboard | Exam Hall Seat Finder{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <div>
-    <h1>Examination Control Dashboard</h1>
-    <p class="muted">Configure rooms, schedule exams, import student rosters, and run anti-malpractice seat allocation.
-    </p>
-  </div>
-</section>
+{% set ns = namespace(full=0) %}
+{% for exam in exams %}{% if exam.registered_count > 0 and exam.allocated_count == exam.registered_count %}{% set ns.full = ns.full + 1 %}{% endif %}{% endfor %}
+{% set dept_count = students|map(attribute='department')|unique|list|length %}
 
-<section class="stats-grid">
-  <div class="stat-card">
-    <span class="stat-label">Exam Rooms</span>
-    <strong class="stat-value">{{ stats.rooms }}</strong>
-  </div>
-  <div class="stat-card">
-    <span class="stat-label">Total Seat Capacity</span>
-    <strong class="stat-value">{{ stats.capacity }}</strong>
-  </div>
-  <div class="stat-card">
-    <span class="stat-label">Scheduled Exams</span>
-    <strong class="stat-value">{{ stats.exams }}</strong>
-  </div>
-  <div class="stat-card">
-    <span class="stat-label">Registered Students</span>
-    <strong class="stat-value">{{ stats.students }}</strong>
-  </div>
-  <div class="stat-card">
-    <span class="stat-label">Assigned Seats</span>
-    <strong class="stat-value">{{ stats.allocations }}</strong>
-  </div>
-</section>
-
-<section class="tab-bar" role="tablist">
-  <button type="button" class="tab-btn active" data-tab="exams-panel">Exams &amp; Seat Allocation</button>
-  <button type="button" class="tab-btn" data-tab="rooms-panel">Exam Halls / Rooms</button>
-  <button type="button" class="tab-btn" data-tab="students-panel">Students &amp; CSV Import</button>
-</section>
-
-<div id="exams-panel" class="tab-panel active">
-  <div class="grid-two">
-    <div class="card">
-      <h2>Schedule New Exam</h2>
-      <form action="{{ url_for('add_exam') }}" method="post" class="stack-form">
-        <div class="field-group">
-          <label for="subject_code">Subject Code</label>
-          <input id="subject_code" name="subject_code" type="text" placeholder="e.g. CS401" required>
-        </div>
-        <div class="field-group">
-          <label for="subject_name">Subject Name</label>
-          <input id="subject_name" name="subject_name" type="text" placeholder="e.g. Operating Systems" required>
-        </div>
-        <div class="field-row">
-          <div class="field-group">
-            <label for="exam_date">Exam Date</label>
-            <input id="exam_date" name="exam_date" type="date" required>
-          </div>
-          <div class="field-group">
-            <label for="time_slot">Time Slot</label>
-            <input id="time_slot" name="time_slot" type="text" placeholder="09:30 AM - 12:30 PM" required>
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary">Add Exam Session</button>
-      </form>
+<div class="admin-shell">
+  <aside class="admin-sidebar">
+    <span class="sidebar-label">Dashboard</span>
+    <nav class="sidebar-nav" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="overview-panel">{{ ui.icon('layout-dashboard') }} Overview</button>
+      <button type="button" class="tab-btn" data-tab="exams-panel">{{ ui.icon('calendar') }} Exams <span class="count">{{ stats.exams }}</span></button>
+      <button type="button" class="tab-btn" data-tab="allocation-panel">{{ ui.icon('list-checks') }} Seat allocation</button>
+      <button type="button" class="tab-btn" data-tab="rooms-panel">{{ ui.icon('building') }} Exam halls <span class="count">{{ stats.rooms }}</span></button>
+      <button type="button" class="tab-btn" data-tab="students-panel">{{ ui.icon('users') }} Students <span class="count">{{ stats.students }}</span></button>
+    </nav>
+    <div class="sidebar-note">
+      <strong>{{ ui.icon('route') }} Routing</strong>
+      <p>Corridors and closures are defined in <code>navigator.py</code>. Students choose a start point and closure on
+        the lookup page.</p>
     </div>
+  </aside>
 
-    <div class="card">
-      <h2>How Auto-Allocation Works</h2>
-      <ul class="info-list">
-        <li>Interleaves students across departments round-robin so peers are separated.</li>
-        <li>Avoids seating students of the same department on a shared bench whenever possible.</li>
-        <li>Prevents double-booking physical seats for concurrent exams in the same date and time slot.</li>
-        <li>Fills primary bench positions first so half-full halls keep maximum spacing.</li>
-      </ul>
-    </div>
-  </div>
+  <div class="admin-main">
+    <section class="page-head">
+      <div>
+        <h1 id="admin-title">Overview</h1>
+        <p class="muted">Exams, halls, students and seat assignments at a glance.</p>
+      </div>
+      <div class="action-group">
+        <button type="button" class="btn btn-outline" data-tab-jump="students-panel">{{ ui.icon('plus') }} Add student</button>
+        <button type="button" class="btn btn-dark" data-tab-jump="exams-panel">{{ ui.icon('plus') }} Schedule exam</button>
+      </div>
+    </section>
 
-  <div class="card">
-    <h2>Exam Sessions &amp; Allocations</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Subject</th>
-            <th>Date &amp; Time</th>
-            <th>Registered</th>
-            <th>Allocated</th>
-            <th>Printable Sheets</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for exam in exams %}
-          <tr>
-            <td>
-              <strong>{{ exam.subject_code }}</strong><br>
-              <span class="muted">{{ exam.subject_name }}</span>
-            </td>
-            <td>
-              {{ exam.exam_date }}<br>
-              <span class="muted">{{ exam.time_slot }}</span>
-            </td>
-            <td>{{ exam.registered_count }}</td>
-            <td>
-              <span
-                class="badge {% if exam.allocated_count == exam.registered_count and exam.registered_count > 0 %}badge-success{% else %}badge-neutral{% endif %}">
-                {{ exam.allocated_count }} / {{ exam.registered_count }}
-              </span>
-            </td>
-            <td>
-              {% set room_sheets = sheets_by_exam.get(exam.id, []) %}
-              {% if room_sheets %}
-              <div class="sheet-links">
-                {% for sheet in room_sheets %}
-                <a class="chip-link" href="{{ url_for('room_sheet', exam_id=exam.id, room_id=sheet.room_id) }}"
-                  target="_blank">
-                  {{ sheet.room_number }} ({{ sheet.seated_count }})
-                </a>
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-top"><span class="stat-label">Exam halls</span><span class="stat-icon">{{ ui.icon('building') }}</span></div>
+        <strong class="stat-value">{{ stats.rooms }}</strong>
+        <span class="stat-sub">{{ stats.capacity }} seats in total</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span class="stat-label">Seat capacity</span><span class="stat-icon">{{ ui.icon('armchair') }}</span></div>
+        <strong class="stat-value">{{ stats.capacity }}</strong>
+        <span class="stat-sub">per exam session</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span class="stat-label">Exams</span><span class="stat-icon">{{ ui.icon('calendar') }}</span></div>
+        <strong class="stat-value">{{ stats.exams }}</strong>
+        <span class="stat-sub">{{ ns.full }} fully seated</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span class="stat-label">Students</span><span class="stat-icon">{{ ui.icon('users') }}</span></div>
+        <strong class="stat-value">{{ stats.students }}</strong>
+        <span class="stat-sub">{{ dept_count }} department{{ '' if dept_count == 1 else 's' }}</span>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span class="stat-label">Seats assigned</span><span class="stat-icon">{{ ui.icon('list-checks') }}</span></div>
+        <strong class="stat-value">{{ stats.allocations }}</strong>
+        <span class="stat-sub">across all exams</span>
+      </div>
+    </section>
+
+    <!-- Overview -->
+    <div id="overview-panel" class="tab-panel active">
+      <div class="overview-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Exam schedule</h2>
+              <p class="muted">Seating progress for each exam.</p>
+            </div>
+            <a href="#" class="link-btn" data-tab-jump="allocation-panel">Manage seats {{ ui.icon('chevron-right') }}</a>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Date and time</th>
+                  <th>Seated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for exam in exams %}
+                {% set pct = (exam.allocated_count * 100 / exam.registered_count) if exam.registered_count else 0 %}
+                <tr>
+                  <td><strong>{{ exam.subject_code }}</strong><br><span class="muted">{{ exam.subject_name }}</span></td>
+                  <td class="cell-num">{{ exam.exam_date }}<br><span class="muted">{{ exam.time_slot }}</span></td>
+                  <td>
+                    <div class="progress-cell">
+                      <span class="progress"><span style="width: {{ pct|round|int }}%"></span></span>
+                      <span class="muted cell-num">{{ exam.allocated_count }}/{{ exam.registered_count }}</span>
+                    </div>
+                  </td>
+                </tr>
+                {% else %}
+                <tr>
+                  <td colspan="3" class="muted center-cell">No exams scheduled yet.</td>
+                </tr>
                 {% endfor %}
-              </div>
-              {% else %}
-              <span class="muted">Not allocated</span>
-              {% endif %}
-            </td>
-            <td>
-              <div class="action-group">
-                <form action="{{ url_for('allocate_exam', exam_id=exam.id) }}" method="post">
-                  <button type="submit" class="btn btn-primary btn-sm">Auto-Allocate</button>
-                </form>
-                <form action="{{ url_for('clear_exam_allocations', exam_id=exam.id) }}" method="post">
-                  <button type="submit" class="btn btn-ghost btn-sm">Clear</button>
-                </form>
-                <form action="{{ url_for('delete_exam', exam_id=exam.id) }}" method="post"
-                  onsubmit="return confirm('Delete this exam and its allocations?');">
-                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                </form>
-              </div>
-            </td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="6" class="muted center-cell">No exams scheduled yet.</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
+              </tbody>
+            </table>
+          </div>
+        </div>
 
-<div id="rooms-panel" class="tab-panel">
-  <div class="grid-two">
-    <div class="card">
-      <h2>Add Exam Hall / Room</h2>
-      <form action="{{ url_for('add_room') }}" method="post" class="stack-form">
-        <div class="field-row">
-          <div class="field-group">
-            <label for="building">Building / Block</label>
-            <input id="building" name="building" type="text" placeholder="Main Academic Block" required>
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Exam halls</h2>
+              <p class="muted">Capacity by hall.</p>
+            </div>
+            <a href="#" class="link-btn" data-tab-jump="rooms-panel">All halls {{ ui.icon('chevron-right') }}</a>
           </div>
-          <div class="field-group">
-            <label for="floor">Floor</label>
-            <input id="floor" name="floor" type="text" placeholder="1st Floor" required>
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field-group">
-            <label for="room_number">Room Number</label>
-            <input id="room_number" name="room_number" type="text" placeholder="LH-103" required>
-          </div>
-          <div class="field-group">
-            <label for="seats_per_bench">Seats / Bench</label>
-            <select id="seats_per_bench" name="seats_per_bench">
-              <option value="2" selected>2 Seats per Bench</option>
-              <option value="1">1 Seat per Bench</option>
-            </select>
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field-group">
-            <label for="rows">Bench Rows</label>
-            <input id="rows" name="rows" type="number" min="1" max="30" value="4" required>
-          </div>
-          <div class="field-group">
-            <label for="cols">Bench Columns</label>
-            <input id="cols" name="cols" type="number" min="1" max="20" value="4" required>
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary">Add Room</button>
-      </form>
-    </div>
-
-    <div class="card">
-      <h2>Configured Rooms</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Room</th>
-              <th>Location</th>
-              <th>Layout</th>
-              <th>Capacity</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
+          <ul class="hall-list">
             {% for room in rooms %}
-            <tr>
-              <td><strong>{{ room.room_number }}</strong></td>
-              <td>{{ room.building }} &middot; {{ room.floor }}</td>
-              <td>{{ room.rows }} &times; {{ room.cols }} ({{ room.seats_per_bench }}/bench)</td>
-              <td>{{ room.capacity }}</td>
-              <td>
-                <form action="{{ url_for('delete_room', room_id=room.id) }}" method="post"
-                  onsubmit="return confirm('Delete room {{ room.room_number }}?');">
-                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                </form>
-              </td>
-            </tr>
+            <li>
+              <span class="hall-badge sm">{{ room.room_number }}</span>
+              <div><strong>{{ room.floor }}</strong><span class="muted">{{ room.building }}</span></div>
+              <span class="badge badge-success">{{ room.capacity }} seats</span>
+            </li>
             {% else %}
-            <tr>
-              <td colspan="5" class="muted center-cell">No rooms added yet.</td>
-            </tr>
+            <li class="muted">No rooms added yet.</li>
             {% endfor %}
-          </tbody>
-        </table>
+          </ul>
+        </div>
       </div>
     </div>
-  </div>
-</div>
 
-<div id="students-panel" class="tab-panel">
-  <div class="grid-two">
-    <div class="card">
-      <h2>Add / Register Student</h2>
-      <form action="{{ url_for('add_student') }}" method="post" class="stack-form">
-        <div class="field-row">
-          <div class="field-group">
-            <label for="roll_number">Roll Number / USN</label>
-            <input id="roll_number" name="roll_number" type="text" placeholder="2024CS009" required>
-          </div>
-          <div class="field-group">
-            <label for="student_name">Full Name</label>
-            <input id="student_name" name="name" type="text" placeholder="Full Name" required>
+    <!-- Exams -->
+    <div id="exams-panel" class="tab-panel">
+      <div class="grid-two">
+        <div class="panel">
+          <h2>Schedule new exam</h2>
+          <form action="{{ url_for('add_exam') }}" method="post" class="stack-form">
+            <div class="field-group">
+              <label for="subject_code">Subject code</label>
+              <input id="subject_code" name="subject_code" type="text" placeholder="e.g. CS401" required>
+            </div>
+            <div class="field-group">
+              <label for="subject_name">Subject name</label>
+              <input id="subject_name" name="subject_name" type="text" placeholder="e.g. Operating Systems" required>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label for="exam_date">Exam date</label>
+                <input id="exam_date" name="exam_date" type="date" required>
+              </div>
+              <div class="field-group">
+                <label for="time_slot">Time slot</label>
+                <input id="time_slot" name="time_slot" type="text" placeholder="09:30 AM - 12:30 PM" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-dark">{{ ui.icon('plus') }} Add exam session</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Scheduled exams</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Date and time</th>
+                  <th>Registered</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for exam in exams %}
+                <tr>
+                  <td><strong>{{ exam.subject_code }}</strong><br><span class="muted">{{ exam.subject_name }}</span></td>
+                  <td class="cell-num">{{ exam.exam_date }}<br><span class="muted">{{ exam.time_slot }}</span></td>
+                  <td class="cell-num">{{ exam.registered_count }}</td>
+                  <td>
+                    <form action="{{ url_for('delete_exam', exam_id=exam.id) }}" method="post"
+                      onsubmit="return confirm('Delete this exam and its allocations?');">
+                      <button type="submit" class="btn btn-danger btn-sm">{{ ui.icon('trash') }} Delete</button>
+                    </form>
+                  </td>
+                </tr>
+                {% else %}
+                <tr>
+                  <td colspan="4" class="muted center-cell">No exams scheduled yet.</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
           </div>
         </div>
-        <div class="field-row">
-          <div class="field-group">
-            <label for="department">Department</label>
-            <input id="department" name="department" type="text" placeholder="CSE" required>
-          </div>
-          <div class="field-group">
-            <label for="semester">Semester</label>
-            <input id="semester" name="semester" type="number" min="1" max="12" value="5" required>
-          </div>
-        </div>
-        <div class="field-group">
-          <label>Register for Exams</label>
-          <div class="checkbox-list">
-            {% for exam in exams %}
-            <label class="checkbox-item">
-              <input type="checkbox" name="exam_ids" value="{{ exam.id }}">
-              <span>{{ exam.subject_code }} — {{ exam.subject_name }}</span>
-            </label>
-            {% endfor %}
-          </div>
-        </div>
-        <button type="submit" class="btn btn-primary">Save Student</button>
-      </form>
+      </div>
     </div>
 
-    <div class="card">
-      <h2>Bulk CSV Upload</h2>
-      <p class="muted">Upload a CSV with columns: <code>roll_number, name, department, semester, subject_code</code>.
-        Matching exam sessions by subject code will be registered automatically.</p>
-      <form action="{{ url_for('import_students_csv') }}" method="post" enctype="multipart/form-data"
-        class="stack-form">
-        <div class="field-group">
-          <label for="csv_file">Student Roster CSV</label>
-          <input id="csv_file" name="csv_file" type="file" accept=".csv,text/csv" required>
+    <!-- Seat allocation -->
+    <div id="allocation-panel" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Exam sessions &amp; allocations</h2>
+            <p class="muted">Run auto-allocation, clear seats, or open printable hall sheets.</p>
+          </div>
         </div>
-        <div class="action-group">
-          <button type="submit" class="btn btn-primary">Import CSV</button>
-          <a href="{{ url_for('download_sample_csv') }}" class="btn btn-outline">Download Sample CSV</a>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Subject</th>
+                <th>Date and time</th>
+                <th>Allocated</th>
+                <th>Printable sheets</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for exam in exams %}
+              <tr>
+                <td><strong>{{ exam.subject_code }}</strong><br><span class="muted">{{ exam.subject_name }}</span></td>
+                <td class="cell-num">{{ exam.exam_date }}<br><span class="muted">{{ exam.time_slot }}</span></td>
+                <td>
+                  <span
+                    class="badge {% if exam.allocated_count == exam.registered_count and exam.registered_count > 0 %}badge-success{% else %}badge-neutral{% endif %}">
+                    {{ exam.allocated_count }} / {{ exam.registered_count }}
+                  </span>
+                </td>
+                <td>
+                  {% set room_sheets = sheets_by_exam.get(exam.id, []) %}
+                  {% if room_sheets %}
+                  <div class="sheet-links">
+                    {% for sheet in room_sheets %}
+                    <a class="chip-link" href="{{ url_for('room_sheet', exam_id=exam.id, room_id=sheet.room_id) }}"
+                      target="_blank">
+                      {{ sheet.room_number }} ({{ sheet.seated_count }})
+                    </a>
+                    {% endfor %}
+                  </div>
+                  {% else %}
+                  <span class="muted">Not allocated</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="action-group">
+                    <form action="{{ url_for('allocate_exam', exam_id=exam.id) }}" method="post">
+                      <button type="submit" class="btn btn-dark btn-sm">{{ ui.icon('sparkles') }} Auto-allocate</button>
+                    </form>
+                    <form action="{{ url_for('clear_exam_allocations', exam_id=exam.id) }}" method="post">
+                      <button type="submit" class="btn btn-outline btn-sm">{{ ui.icon('eraser') }} Clear</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="5" class="muted center-cell">No exams scheduled yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
-      </form>
-    </div>
-  </div>
+      </div>
 
-  <div class="card">
-    <h2>Registered Students ({{ students|length }})</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Roll Number</th>
-            <th>Name</th>
-            <th>Department</th>
-            <th>Semester</th>
-            <th>Registered Subjects</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for student in students %}
-          <tr>
-            <td><strong>{{ student.roll_number }}</strong></td>
-            <td>{{ student.name }}</td>
-            <td>{{ student.department }}</td>
-            <td>Sem {{ student.semester }}</td>
-            <td>{{ student.subjects or 'None' }}</td>
-            <td>
-              <form action="{{ url_for('delete_student', student_id=student.id) }}" method="post"
-                onsubmit="return confirm('Remove student {{ student.roll_number }}?');">
-                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-              </form>
-            </td>
-          </tr>
-          {% else %}
-          <tr>
-            <td colspan="6" class="muted center-cell">No students registered yet.</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      <div class="panel">
+        <h2>How auto-allocation works</h2>
+        <ul class="info-list">
+          <li>Interleaves students across departments round-robin so peers are separated.</li>
+          <li>Avoids seating students of the same department on a shared bench whenever possible.</li>
+          <li>Prevents double-booking physical seats for concurrent exams in the same date and time slot.</li>
+          <li>Fills primary bench positions first so half-full halls keep maximum spacing.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Exam halls -->
+    <div id="rooms-panel" class="tab-panel">
+      <div class="grid-two">
+        <div class="panel">
+          <h2>Add exam hall / room</h2>
+          <form action="{{ url_for('add_room') }}" method="post" class="stack-form">
+            <div class="field-row">
+              <div class="field-group">
+                <label for="building">Building / block</label>
+                <input id="building" name="building" type="text" placeholder="Main Academic Block" required>
+              </div>
+              <div class="field-group">
+                <label for="floor">Floor</label>
+                <input id="floor" name="floor" type="text" placeholder="1st Floor" required>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label for="room_number">Room number</label>
+                <input id="room_number" name="room_number" type="text" placeholder="LH-103" required>
+              </div>
+              <div class="field-group">
+                <label for="seats_per_bench">Seats / bench</label>
+                <select id="seats_per_bench" name="seats_per_bench">
+                  <option value="2" selected>2 seats per bench</option>
+                  <option value="1">1 seat per bench</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label for="rows">Bench rows</label>
+                <input id="rows" name="rows" type="number" min="1" max="30" value="4" required>
+              </div>
+              <div class="field-group">
+                <label for="cols">Bench columns</label>
+                <input id="cols" name="cols" type="number" min="1" max="20" value="4" required>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-dark">{{ ui.icon('plus') }} Add room</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Configured rooms</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Room</th>
+                  <th>Location</th>
+                  <th>Layout</th>
+                  <th>Capacity</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for room in rooms %}
+                <tr>
+                  <td><span class="hall-badge sm">{{ room.room_number }}</span></td>
+                  <td>{{ room.building }}<br><span class="muted">{{ room.floor }}</span></td>
+                  <td class="cell-num">{{ room.rows }} &times; {{ room.cols }} ({{ room.seats_per_bench }}/bench)</td>
+                  <td class="cell-num">{{ room.capacity }}</td>
+                  <td>
+                    <form action="{{ url_for('delete_room', room_id=room.id) }}" method="post"
+                      onsubmit="return confirm('Delete room {{ room.room_number }}?');">
+                      <button type="submit" class="btn btn-danger btn-sm">{{ ui.icon('trash') }}</button>
+                    </form>
+                  </td>
+                </tr>
+                {% else %}
+                <tr>
+                  <td colspan="5" class="muted center-cell">No rooms added yet.</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Students -->
+    <div id="students-panel" class="tab-panel">
+      <div class="grid-two">
+        <div class="panel">
+          <h2>Add / register student</h2>
+          <form action="{{ url_for('add_student') }}" method="post" class="stack-form">
+            <div class="field-row">
+              <div class="field-group">
+                <label for="roll_number">Roll number / USN</label>
+                <input id="roll_number" name="roll_number" type="text" placeholder="2024CS009" required>
+              </div>
+              <div class="field-group">
+                <label for="student_name">Full name</label>
+                <input id="student_name" name="name" type="text" placeholder="Full Name" required>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-group">
+                <label for="department">Department</label>
+                <input id="department" name="department" type="text" placeholder="CSE" required>
+              </div>
+              <div class="field-group">
+                <label for="semester">Semester</label>
+                <input id="semester" name="semester" type="number" min="1" max="12" value="5" required>
+              </div>
+            </div>
+            <div class="field-group">
+              <label>Register for exams</label>
+              <div class="checkbox-list">
+                {% for exam in exams %}
+                <label class="checkbox-item">
+                  <input type="checkbox" name="exam_ids" value="{{ exam.id }}">
+                  <span>{{ exam.subject_code }} — {{ exam.subject_name }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
+            <button type="submit" class="btn btn-dark">{{ ui.icon('plus') }} Save student</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h2>Bulk CSV upload</h2>
+          <p class="muted">Upload a CSV with columns: <code>roll_number, name, department, semester, subject_code</code>.
+            Matching exam sessions by subject code will be registered automatically.</p>
+          <form action="{{ url_for('import_students_csv') }}" method="post" enctype="multipart/form-data"
+            class="stack-form">
+            <div class="field-group">
+              <label for="csv_file">Student roster CSV</label>
+              <input id="csv_file" name="csv_file" type="file" accept=".csv,text/csv" required>
+            </div>
+            <div class="action-group">
+              <button type="submit" class="btn btn-dark">{{ ui.icon('upload') }} Import CSV</button>
+              <a href="{{ url_for('download_sample_csv') }}" class="btn btn-outline">{{ ui.icon('download') }} Download sample CSV</a>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Registered students ({{ students|length }})</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Roll number</th>
+                <th>Name</th>
+                <th>Department</th>
+                <th>Semester</th>
+                <th>Registered subjects</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for student in students %}
+              <tr>
+                <td class="cell-num"><strong>{{ student.roll_number }}</strong></td>
+                <td>{{ student.name }}</td>
+                <td>{{ student.department }}</td>
+                <td>Sem {{ student.semester }}</td>
+                <td class="muted">{{ student.subjects or 'None' }}</td>
+                <td>
+                  <form action="{{ url_for('delete_student', student_id=student.id) }}" method="post"
+                    onsubmit="return confirm('Remove student {{ student.roll_number }}?');">
+                    <button type="submit" class="btn btn-danger btn-sm">{{ ui.icon('trash') }}</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="6" class="muted center-cell">No students registered yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </div>
